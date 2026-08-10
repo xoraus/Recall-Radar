@@ -1,6 +1,6 @@
 {
   "name": "recall-radar",
-  "version": "0.1.1",
+  "version": "0.1.4",
   "license": "MIT",
   "scripts": {
     "check-types": "tsc --noEmit",

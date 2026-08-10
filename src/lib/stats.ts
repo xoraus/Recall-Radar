@@ -131,24 +131,42 @@ function dayBucket(ms: number): number {
   return d.getTime();
 }
 
-/** Walks up the Rem tree to find the top-level ancestor (best-effort "notebook"). */
+/**
+ * Resolves a promise within `ms` milliseconds, or returns `fallback`.
+ * Used to prevent single slow IPC calls from blocking the entire rebuild.
+ */
+function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms)),
+  ]);
+}
+
+/**
+ * Walks up the Rem tree to find the top-level ancestor (best-effort "notebook").
+ * Capped at 8 levels — notebooks are always near the root; deeper walks cause
+ * thousands of sequential IPC calls during full rebuilds and hang the UI.
+ */
 async function getNotebookName(plugin: RNPlugin, rem: Rem): Promise<string | undefined> {
   let current: Rem | undefined = rem;
   let guard = 0;
-  while (current && guard < 50) {
+  while (current && guard < 8) {
     let parent: Rem | undefined;
-    if (typeof current.getParentRem === 'function') {
-      parent = await current.getParentRem();
-    } else if ((current as any).parent) {
-      parent = await plugin.rem.findOne((current as any).parent);
+    try {
+      if (typeof current.getParentRem === 'function') {
+        parent = await withTimeout(current.getParentRem(), 2000, undefined);
+      } else if ((current as any).parent) {
+        parent = await withTimeout(plugin.rem.findOne((current as any).parent), 2000, undefined);
+      }
+    } catch {
+      break;
     }
-    
     if (!parent) break;
     current = parent;
     guard++;
   }
   if (!current || current._id === rem._id) return undefined;
-  return await richTextToPlain(plugin, current.text, 80);
+  return richTextToPlain(plugin, current.text, 80).catch(() => undefined);
 }
 
 export interface BuildStatsOptions {

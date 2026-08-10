@@ -763,3 +763,84 @@ button {
   cursor: pointer;
   font-size: 12px;
 }
+
+/* ---- Loading spinner ---- */
+.rr-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 48px 24px;
+  color: var(--rr-text-muted);
+}
+
+.rr-spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid var(--rr-border);
+  border-top-color: var(--rr-accent);
+  border-radius: 50%;
+  animation: rr-spin 0.8s linear infinite;
+}
+
+@keyframes rr-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ---- Error banner (inline, inside dashboard after it loads) ---- */
+.rr-error-banner {
+  background: rgba(255, 107, 107, 0.1);
+  border: 1px solid rgba(255, 107, 107, 0.3);
+  border-radius: 8px;
+  color: var(--rr-danger);
+  padding: 10px 14px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+/* ---- Full-screen error state (replaces dashboard when load fails) ---- */
+.rr-error-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 48px 24px;
+  text-align: center;
+  color: var(--rr-text);
+  background: var(--rr-bg);
+  border-radius: var(--rr-radius);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.rr-error-icon {
+  font-size: 40px;
+}
+
+.rr-error-state h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+/* ---- Empty state (no cards tracked yet) ---- */
+.rr-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 40px 24px;
+  text-align: center;
+}
+
+.rr-empty-icon {
+  font-size: 48px;
+  line-height: 1;
+}
+
+.rr-empty-state h2 {
+  margin: 0;
+  font-size: 18px;
+}

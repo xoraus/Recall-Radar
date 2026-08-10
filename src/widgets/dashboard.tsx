@@ -395,12 +395,37 @@ function useDashboardData() {
     refresh().catch((e) => setError(String(e)));
   }, [plugin]);
 
+  const [focusedDocName, setFocusedDocName] = useState<string | undefined>(undefined);
+
+  // Track the focused document name so the rebuild button can label itself.
+  useEffect(() => {
+    let cancelled = false;
+    const detect = async () => {
+      try {
+        const rem = await plugin.focus.getFocusedRem();
+        if (cancelled) return;
+        if (rem?.text) {
+          const name = await plugin.richText.toString(rem.text);
+          setFocusedDocName(name || undefined);
+        } else {
+          setFocusedDocName(undefined);
+        }
+      } catch {
+        setFocusedDocName(undefined);
+      }
+    };
+    detect();
+    return () => { cancelled = true; };
+  }, [plugin]);
+
   const rebuild = async () => {
     setError(null);
     setRebuilding(true);
     setProgress(null);
     try {
-      await rebuildAllStats(plugin, (p) => setProgress(p));
+      // Scoped to the currently focused document so we only process its
+      // cards (e.g. 209 cards) instead of the whole knowledge base (159k+ rems).
+      await rebuildAllStats(plugin, (p) => setProgress(p), 200, true);
       await refresh();
     } catch (e: any) {
       setError(e?.message || String(e));
@@ -409,7 +434,7 @@ function useDashboardData() {
     }
   };
 
-  return { stats, settings, setSettings, lastRebuild, rebuilding, progress, error, rebuild, refresh };
+  return { stats, settings, setSettings, lastRebuild, rebuilding, progress, error, rebuild, refresh, focusedDocName };
 }
 
 function SettingsPanel({
@@ -537,7 +562,7 @@ function SettingsPanel({
 }
 
 function DashboardWidget() {
-  const { stats, settings, setSettings, lastRebuild, rebuilding, progress, error, rebuild, refresh } = useDashboardData();
+  const { stats, settings, setSettings, lastRebuild, rebuilding, progress, error, rebuild, refresh, focusedDocName } = useDashboardData();
   const [tab, setTab] = useState<Tab>('overview');
   const [detail, setDetail] = useState<CardStats | null>(null);
   const [search, setSearch] = useState('');
@@ -550,8 +575,26 @@ function DashboardWidget() {
     return stats.filter((s) => s.promptText.toLowerCase().includes(q) || s.answerText.toLowerCase().includes(q));
   }, [stats, search]);
 
+  if (error && !stats) {
+    return (
+      <div className="rr-error-state">
+        <div className="rr-error-icon">⚠️</div>
+        <h2>Failed to load data</h2>
+        <p className="rr-muted">{error}</p>
+        <button className="rr-primary-btn" onClick={rebuild} disabled={rebuilding}>
+          {rebuilding ? 'Rebuilding…' : 'Retry Rebuild'}
+        </button>
+      </div>
+    );
+  }
+
   if (!stats || !settings) {
-    return <div className="rr-loading">Loading Recall Radar\u2026</div>;
+    return (
+      <div className="rr-loading">
+        <div className="rr-spinner" />
+        <p>Loading Recall Radar…</p>
+      </div>
+    );
   }
 
   const overall = computeOverallStats(stats, settings.minMissCountForWeak);
@@ -565,9 +608,15 @@ function DashboardWidget() {
             onClick={rebuild}
             disabled={rebuilding}
             className="rr-rebuild-btn"
-            title="Force a complete rescan of all cards in your workspace. This can take a while."
+            title={focusedDocName
+              ? `Rebuild stats for "${focusedDocName}" only. Open a document first if you want to scope to a different one.`
+              : 'Open a document first, then click to rebuild its stats.'}
           >
-            {rebuilding ? 'Rebuilding\u2026' : 'Rebuild Statistics'}
+            {rebuilding
+              ? 'Rebuilding…'
+              : focusedDocName
+              ? `Rebuild “${focusedDocName.length > 22 ? focusedDocName.slice(0, 21) + '…' : focusedDocName}”`
+              : 'Rebuild This Doc'}
           </button>
         </div>
       </header>
@@ -585,8 +634,8 @@ function DashboardWidget() {
       )}
 
       {error && (
-        <div className="rr-error-message" style={{ color: 'red', marginTop: '10px' }}>
-          <strong>Error during rebuild:</strong> {error}
+        <div className="rr-error-banner">
+          <strong>Rebuild error:</strong> {error}
         </div>
       )}
 
@@ -604,31 +653,41 @@ function DashboardWidget() {
 
       {tab === 'overview' && (
         <div className="rr-overview">
-          <div className="rr-stats-row">
-            <StatsCard label="Total Reviews" value={overall.totalReviews} />
-            <StatsCard label="Total Wrong" value={overall.totalWrong} />
-            <StatsCard label="Accuracy" value={`${overall.accuracy}%`} />
-            <StatsCard label="Weak Cards" value={overall.totalWeakCards} />
-          </div>
-          <div className="rr-stats-row">
-            <StatsCard label="Total Cards" value={overall.totalCards} />
-            <StatsCard label="Tracked Cards" value={overall.trackedCards} />
-            <StatsCard label="Reviews Today" value={overall.reviewsToday} />
-            <StatsCard label="Reviews This Week" value={overall.reviewsThisWeek} />
-          </div>
-          <div className="rr-stats-row">
-            <StatsCard label="Reviews This Month" value={overall.reviewsThisMonth} />
-            <StatsCard label="Avg Miss Rate" value={`${overall.averageMissRate}%`} />
-            <StatsCard label="Longest Wrong Streak" value={overall.longestWrongStreak} />
-            <StatsCard label="Longest Correct Streak" value={overall.longestCorrectStreak} />
-          </div>
+          {overall.totalCards === 0 ? (
+            <div className="rr-empty-state">
+              <div className="rr-empty-icon">📭</div>
+              <h2>No cards tracked yet</h2>
+              <p className="rr-muted">Click <strong>Rebuild This Doc</strong> above to scan the current document, or complete some flashcard reviews — stats update automatically after each session.</p>
+            </div>
+          ) : (
+            <>
+              <div className="rr-stats-row">
+                <StatsCard label="Total Reviews" value={overall.totalReviews} />
+                <StatsCard label="Total Wrong" value={overall.totalWrong} />
+                <StatsCard label="Accuracy" value={`${overall.accuracy}%`} />
+                <StatsCard label="Weak Cards" value={overall.totalWeakCards} />
+              </div>
+              <div className="rr-stats-row">
+                <StatsCard label="Total Cards" value={overall.totalCards} />
+                <StatsCard label="Tracked Cards" value={overall.trackedCards} />
+                <StatsCard label="Reviews Today" value={overall.reviewsToday} />
+                <StatsCard label="Reviews This Week" value={overall.reviewsThisWeek} />
+              </div>
+              <div className="rr-stats-row">
+                <StatsCard label="Reviews This Month" value={overall.reviewsThisMonth} />
+                <StatsCard label="Avg Miss Rate" value={`${overall.averageMissRate}%`} />
+                <StatsCard label="Longest Wrong Streak" value={overall.longestWrongStreak} />
+                <StatsCard label="Longest Correct Streak" value={overall.longestCorrectStreak} />
+              </div>
 
-          <h3>Cards Forgotten Today / This Week / This Month</h3>
-          <div className="rr-stats-row">
-            <StatsCard label="Forgotten Today" value={forgottenInWindow(stats, DAY).length} />
-            <StatsCard label="Forgotten This Week" value={forgottenInWindow(stats, 7 * DAY).length} />
-            <StatsCard label="Forgotten This Month" value={forgottenInWindow(stats, 30 * DAY).length} />
-          </div>
+              <h3>Cards Forgotten Today / This Week / This Month</h3>
+              <div className="rr-stats-row">
+                <StatsCard label="Forgotten Today" value={forgottenInWindow(stats, DAY).length} />
+                <StatsCard label="Forgotten This Week" value={forgottenInWindow(stats, 7 * DAY).length} />
+                <StatsCard label="Forgotten This Month" value={forgottenInWindow(stats, 30 * DAY).length} />
+              </div>
+            </>
+          )}
         </div>
       )}
 

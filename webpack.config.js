@@ -79,7 +79,7 @@ module.exports = {
   plugins: [
     ...htmlPlugins,
     new MiniCssExtractPlugin(),
-    new CopyPlugin({ patterns: [{ from: 'manifest.json' }] }),
+    new CopyPlugin({ patterns: [{ from: 'manifest.json' }, { from: 'rr-icon.png' }] }),
     ...(isDev ? [new ReactRefreshWebpackPlugin()] : []),
   ],
   optimization: {

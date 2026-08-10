@@ -2,6 +2,14 @@ import { Card, RNPlugin } from '@remnote/plugin-sdk';
 import { buildCardStats } from './stats';
 import { getSettings, getSingleCardStats, loadAllStats, saveAllStats, upsertCardStats } from './storage';
 
+/** Resolves a promise within `ms` ms, or returns `fallback`. Prevents slow IPC calls from hanging rebuilds. */
+function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms)),
+  ]);
+}
+
 /**
  * ASSUMPTION / KNOWN LIMITATION (flagged per the "do not invent APIs"
  * requirement): `AppEvents.QueueCompleteCard` fires once per answered card,
@@ -63,69 +71,75 @@ export interface RebuildProgress {
 export async function rebuildAllStats(
   plugin: RNPlugin,
   onProgress?: (p: RebuildProgress) => void,
-  batchSize = 200
+  batchSize = 200,
+  scopedToFocus = false
 ): Promise<void> {
-  const [settings, previousStats] = await Promise.all([
-    getSettings(plugin),
-    loadAllStats(plugin),
-  ]);
+  try {
+    const [settings, previousStats] = await Promise.all([
+      getSettings(plugin),
+      loadAllStats(plugin),
+    ]);
 
-  // plugin.rem.getAll() and plugin.card.getAll() are completely deprecated in newer SDKs
-  // and will throw an internal API error to prevent DB-wide scanning.
-  // Instead, we must scan from the currently focused document/folder.
-  const focusedRem = await plugin.focus.getFocusedRem();
-  
-  if (!focusedRem) {
-    throw new Error('Please open a Document or Folder containing your flashcards before clicking Rebuild. RemNote no longer allows scanning the entire database at once.');
-  }
+    let allCards: Card[] = [];
+    let allRems: any[] | undefined = undefined;
 
-  const allRems = await focusedRem.getDescendants();
-  // Include the focused rem itself in case it's a flashcard
-  allRems.push(focusedRem);
-  
-  const allCards: Card[] = [];
-
-  // Notify initial progress
-  onProgress?.({ processed: 0, total: allRems.length, phase: 'Discovered Rems' });
-
-  // Fetch cards in chunks to avoid overwhelming the IPC bridge
-  for (let i = 0; i < allRems.length; i += batchSize) {
-    const chunk = allRems.slice(i, i + batchSize);
-    const cardsList = await Promise.all(chunk.map((r) => r.getCards().catch(() => [])));
-    for (const cards of cardsList) {
-      if (cards && cards.length > 0) {
-        allCards.push(...cards);
+    if (scopedToFocus) {
+      const focusedRem = await plugin.focus.getFocusedRem();
+      if (!focusedRem) {
+        throw new Error('No focused document/folder found.');
       }
+      allRems = await focusedRem.getDescendants();
+      allRems.push(focusedRem);
+      
+      onProgress?.({ processed: 0, total: allRems.length, phase: 'Discovered Rems' });
+      for (let i = 0; i < allRems.length; i += batchSize) {
+        const chunk = allRems.slice(i, i + batchSize);
+        const cardsList = await Promise.all(chunk.map((r) => r.getCards().catch(() => [])));
+        for (const cards of cardsList) if (cards) allCards.push(...cards);
+        onProgress?.({ processed: Math.min(i + batchSize, allRems.length), total: allRems.length, phase: 'Fetching cards' });
+      }
+    } else {
+      onProgress?.({ processed: 0, total: 0, phase: 'Fetching cards' });
+      allCards = await plugin.card.getAll();
     }
-    onProgress?.({ processed: Math.min(i + batchSize, allRems.length), total: allRems.length, phase: 'Fetching cards' });
-  }
 
-  const results: Awaited<ReturnType<typeof buildCardStats>>[] = [];
-  for (let i = 0; i < allCards.length; i += batchSize) {
-    const batch = allCards.slice(i, i + batchSize);
-    const batchResults = await Promise.all(
-      batch.map(async (card) => {
-        const rem = await card.getRem();
-        if (!rem) return undefined;
-        return buildCardStats(
-          plugin,
-          card,
-          rem,
-          { weights: settings.weights, remScope: allRems },
-          previousStats[card._id]
-        );
-      })
-    );
-    for (const r of batchResults) if (r) results.push(r);
-    onProgress?.({ processed: Math.min(i + batchSize, allCards.length), total: allCards.length, phase: 'Processing cards' });
-    // Yield to the event loop so RemNote's UI stays responsive.
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  }
+    const results: Awaited<ReturnType<typeof buildCardStats>>[] = [];
+    for (let i = 0; i < allCards.length; i += batchSize) {
+      const batch = allCards.slice(i, i + batchSize);
+      const batchResults = await Promise.all(
+        batch.map(async (card) => {
+          try {
+            const rem = await withTimeout(card.getRem(), 8000, undefined);
+            if (!rem) return undefined;
+            return await withTimeout(
+              buildCardStats(
+                plugin,
+                card,
+                rem,
+                { weights: settings.weights, remScope: allRems },
+                previousStats[card._id]
+              ),
+              15000,
+              undefined
+            );
+          } catch {
+            return undefined;
+          }
+        })
+      );
+      for (const r of batchResults) if (r) results.push(r);
+      onProgress?.({ processed: Math.min(i + batchSize, allCards.length), total: allCards.length, phase: 'Processing cards' });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
 
-  await saveAllStats(plugin, results);
-  onProgress?.({
-    processed: allCards.length,
-    total: allCards.length,
-    phase: `Found ${results.filter((stat) => stat.multipleChoice).length} multiple-choice cards`,
-  });
+    await saveAllStats(plugin, results);
+    onProgress?.({
+      processed: allCards.length,
+      total: allCards.length,
+      phase: `Finished! Found ${results.filter((stat) => stat.multipleChoice).length} multiple-choice cards`,
+    });
+  } catch (e) {
+    console.error('Rebuild failed', e);
+    throw e;
+  }
 }

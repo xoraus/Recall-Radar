@@ -1,0 +1,22 @@
+{
+  "id": "recall-radar",
+  "name": "Recall Radar",
+  "icon": "rr-icon.png",
+  "author": "xoraus",
+  "repoUrl": "https://github.com/xoraus/Recall-Radar",
+  "enableOnMobile": false,
+  "version": {
+    "major": 0,
+    "minor": 1,
+    "patch": 3
+  },
+  "description": "Tracks review outcomes for every flashcard, computes a weakness score, and lets you practice only the cards you keep getting wrong.",
+  "requestNative": false,
+  "requiredScopes": [
+    {
+      "type": "All",
+      "level": "ReadCreateModify"
+    }
+  ],
+  "manifestVersion": 1
+}
