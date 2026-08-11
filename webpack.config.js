@@ -57,7 +57,7 @@ module.exports = {
   output: {
     path: path.resolve(__dirname, 'dist'),
     filename: '[name].js',
-    publicPath: '/',
+    publicPath: '',
     clean: true,
   },
   resolve: {
@@ -79,7 +79,7 @@ module.exports = {
   plugins: [
     ...htmlPlugins,
     new MiniCssExtractPlugin(),
-    new CopyPlugin({ patterns: [{ from: 'manifest.json' }, { from: 'rr-icon.png' }] }),
+    new CopyPlugin({ patterns: [{ from: 'manifest.json' }, { from: 'public/icon.png', to: 'icon.png' }] }),
     ...(isDev ? [new ReactRefreshWebpackPlugin()] : []),
   ],
   optimization: {
