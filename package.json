@@ -5,7 +5,9 @@
   "scripts": {
     "check-types": "tsc --noEmit",
     "dev": "cross-env NODE_ENV=development webpack-dev-server --color --progress --no-open --port 8080",
-    "build": "rm -rf dist && cross-env NODE_ENV=production webpack --color --progress && cp README.md dist"
+    "build": "rm -rf dist && cross-env NODE_ENV=production webpack --color --progress && cp README.md dist",
+    "sync-manifest": "node scripts/sync-manifest.js",
+    "release": "npm run build && npm run sync-manifest"
   },
   "dependencies": {
     "@remnote/plugin-sdk": "^0.0.30",
