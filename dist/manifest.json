@@ -1,16 +1,16 @@
 {
-  "id": "recall-radar",
+  "id": "recall-radar-v2",
   "name": "Recall Radar",
   "icon": "icon.png",
   "author": "xoraus",
   "repoUrl": "https://github.com/xoraus/Recall-Radar",
   "enableOnMobile": false,
   "version": {
-    "major": 0,
+    "major": 2,
     "minor": 1,
-    "patch": 6
+    "patch": 0
   },
-  "description": "Tracks review outcomes for every flashcard, computes a weakness score, and lets you practice only the cards you keep getting wrong.",
+  "description": "Exam-agnostic spaced-repetition analytics, live queue HUD, leech repair workbench, speed/weakness drills, and JSON telemetry export for RemNote.",
   "requestNative": false,
   "requiredScopes": [
     {

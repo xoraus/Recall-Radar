@@ -8,8 +8,6 @@ const { ESBuildMinifyPlugin } = require('esbuild-loader');
 
 const isDev = process.env.NODE_ENV === 'development';
 
-// Every .tsx file in src/widgets becomes its own bundle + HTML page, matching
-// the file names passed to plugin.app.registerWidget() in src/widgets/index.tsx.
 const widgetsDir = path.resolve(__dirname, 'src/widgets');
 const widgetFiles = fs.readdirSync(widgetsDir).filter((f) => f.endsWith('.tsx'));
 
@@ -20,25 +18,10 @@ for (const file of widgetFiles) {
   entry[name] = path.join(widgetsDir, file);
   htmlPlugins.push(
     new HtmlWebpackPlugin({
-      title: name,
+      title: `Recall Radar v2 — ${name}`,
       filename: `${name}.html`,
       chunks: [name],
-      templateContent: `<!DOCTYPE html><html><head><script>
-// Clean up widgetInstanceId to remove document slugs that break RemNote's parser
-const url = new URL(window.location.href);
-let widgetInstanceId = url.searchParams.get('widgetInstanceId');
-if (widgetInstanceId) {
-  // A slug is any text ending with a dash before a 14-22 char alphanumeric ID, followed by ) or _ or end of string.
-  // We only match typical slug characters [a-zA-Z0-9%_-] so we don't accidentally consume the structural (( parentheses!
-  // Example: ((Ledger-Accounts-JvunqYqQQmcKjKQA9)_(widget~...)_50) -> ((JvunqYqQQmcKjKQA9)_(widget~...)_50)
-  const cleanId = widgetInstanceId.replace(/(?:[a-zA-Z0-9%_-]+?-)([a-zA-Z0-9]{14,22})(?=[)_]|$)/g, '$1');
-  if (cleanId !== widgetInstanceId) {
-    url.searchParams.set('widgetInstanceId', cleanId);
-    window.history.replaceState({}, '', url);
-  }
-}
-
-// Redirect logic
+      templateContent: `<!DOCTYPE html><html><head><meta charset="utf-8" /><script>
 const params = new URLSearchParams(window.location.search);
 const widgetName = params.get('widgetName');
 const isIndex = window.location.pathname === '/' || window.location.pathname.endsWith('index.html');

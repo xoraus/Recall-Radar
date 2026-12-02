@@ -1,0 +1,6 @@
+<!doctype html><html><head><meta charset="utf-8"/><script>const params = new URLSearchParams(window.location.search);
+const widgetName = params.get('widgetName');
+const isIndex = window.location.pathname === '/' || window.location.pathname.endsWith('index.html');
+if (widgetName && isIndex && widgetName !== 'index') {
+  window.location.replace(widgetName + '.html' + window.location.search);
+}</script><script defer="defer" src="queue_hud.js"></script><link href="queue_hud.css" rel="stylesheet"></head><body><div id="root"></div></body></html>
